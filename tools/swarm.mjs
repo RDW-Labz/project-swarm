@@ -2053,6 +2053,9 @@ async function integrateRunLocked(root, id, options = {}) {
   const children = [];
   for (const lead of manifest.jobs.filter(job => job.type === 'lead' && (!jobs || jobs.includes(job.id)))) {
     const record = state.jobs.find(job => job.id === lead.id);
+    // A lead with nothing in its scope (leadNoWork: empty child manifest, or blocked only as out of scope) never
+    // starts a child run, so it has nothing to integrate (bot-fleet#125: three empty leads failed the whole go).
+    if (record.leadNoWork && record.status === 'complete' && !record.childRun) continue;
     if (!record.childRun) fail(`lead-child-invalid: ${lead.id}: missing child run`, 'lead-child-invalid');
     const childState = await readState(root, record.childRun);
     const result = childState.integratedAt && childState.integrationStatus !== 'partial'

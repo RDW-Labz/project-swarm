@@ -261,4 +261,9 @@ test('a lead with nothing in its scope writes an empty manifest and the run stil
   assert.equal(idle.status, 'complete');
   assert.equal(idle.leadNoWork, true);
   assert.ok(!calls.some(call => call.startsWith('app/b/')), 'no worker runs for the empty lead');
+  // bot-fleet#125: integrate used to fail with "lead-child-invalid: lead-b: missing child run".
+  const result = await integrateRun(options.root, state.id, options);
+  assert.equal(result.children.length, 1);
+  assert.equal(result.children[0].job, 'lead-a');
+  assert.ok(result.children[0].files.length > 0);
 });
