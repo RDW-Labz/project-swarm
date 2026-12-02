@@ -10,7 +10,16 @@ import { runManifest } from '../tools/swarm.mjs';
 import { executeApi } from '../tools/api-adapters.mjs';
 import { assertDailyLimitBeforeSend, billedMeteredTodayUsd, finalCost, withSpendStore } from '../tools/spend.mjs';
 
-const now = () => new Date('2026-10-29T02:00:00Z'); // Still October 28 in Chicago.
+const HOUR = 3600 * 1000;
+const utcDay = ms => new Date(ms).toISOString().slice(0, 10);
+const iso = ms => new Date(ms).toISOString();
+// 02:00 UTC is always the previous calendar day in America/Chicago (CST/CDT).
+// Dated relative to today so the 31-day spend-store prune cannot drop the fixture.
+const utc = new Date();
+const nowMs = Date.UTC(utc.getUTCFullYear(), utc.getUTCMonth(), utc.getUTCDate(), 2, 0, 0);
+const paidAtMs = nowMs - 8 * HOUR;     // 18:00 UTC previous day
+const reserveAtMs = nowMs - HOUR;      // 01:00 UTC, still the same Chicago day
+const now = () => new Date(nowMs);
 const answer = JSON.stringify({ summary: 'ok', files: [], edits: [] });
 const json = body => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
@@ -22,7 +31,7 @@ async function fixture(t, { billed = 2, mode = 'stop' } = {}) {
     SWARM_ANTHROPIC_API_KEY: 'test-anthropic-secret', OPENROUTER_API_KEY: 'test-openrouter-secret' };
   await fs.writeFile(env.SWARM_CONFIG, JSON.stringify({ dailyLimit: { mode } }));
   await withSpendStore(store => {
-    store.entries.paid = { day: '2026-10-28', at: '2026-10-28T18:00:00Z', lane: 'gemini',
+    store.entries.paid = { day: utcDay(paidAtMs), at: iso(paidAtMs), lane: 'gemini',
       root: '/another-project', jobId: 'paid', kind: 'actual', usd: billed, tokens: 10 };
   }, { dir: env.SWARM_SPEND_DIR, now: () => +now() });
   return { root, env };
@@ -52,7 +61,7 @@ test('unpriced mocked API results explain $2.5000 without any real machine spend
   assert.deepEqual(cost, { usd: 0.5, kind: 'reserved-as-cost', flagged: true, costSource: 'reservation' });
   await withSpendStore(store => {
     for (let i = 0; i < 5; i++) store.entries[`mock-${i}`] = {
-      day: '2026-10-29', at: now().toISOString(), lane: 'openai', root: f.root,
+      day: utcDay(nowMs), at: now().toISOString(), lane: 'openai', root: f.root,
       jobId: `mock-${i}`, usd: cost.usd, kind: cost.kind, tokens: 42,
     };
     assert.equal(billedMeteredTodayUsd(store, { now }), 2.5);
@@ -91,7 +100,7 @@ for (const billed of [0, 2.5]) {
 test('Anthropic length retry rechecks the shared daily limit before a second fetch', async t => {
   const f = await fixture(t);
   await withSpendStore(store => {
-    store.entries.own = { day: '2026-10-28', at: '2026-10-29T01:00:00Z', lane: 'anthropic',
+    store.entries.own = { day: utcDay(paidAtMs), at: iso(reserveAtMs), lane: 'anthropic',
       root: f.root, jobId: 'j', kind: 'reservation', usd: 0.1, tokens: 10, pid: process.pid, host: os.hostname() };
   }, { dir: f.env.SWARM_SPEND_DIR, now: () => +now() });
   const { result, calls } = await run('anthropic', f, { prompt: 'x'.repeat(190000) }, true);
@@ -138,7 +147,7 @@ test('OpenRouter length retry is refused before a second paid fetch', async t =>
 
 test('other jobs reserve machine-wide exposure while the current job is counted once', async t => {
   const f = await fixture(t);
-  const entry = { day: '2026-10-28', at: '2026-10-29T01:00:00Z', lane: 'anthropic',
+  const entry = { day: utcDay(paidAtMs), at: iso(reserveAtMs), lane: 'anthropic',
     root: f.root, jobId: 'j', kind: 'reservation', usd: 0.1, tokens: 10, pid: process.pid, host: os.hostname() };
   await withSpendStore(store => {
     store.entries.own = entry;
