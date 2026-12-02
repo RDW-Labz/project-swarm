@@ -40,10 +40,10 @@ test('routes lose the parts that name a record; the same error with other ids an
   assert.equal(normalizeRoute('/orders/8d3a1b2c-1111-4222-8333-444455556666/items/42?x=1'), '/orders/:id/items/:id');
   assert.equal(normalizeRoute('/u/jane@example.com'), '/u/:id');
   assert.equal(normalizeRoute('api/health'), '/api/health');
-  const a = normalizeEvent(ev('TypeError: order 4821 for jane@x.io is missing "address"'));
-  const b = normalizeEvent(ev('TypeError: order 77 for bob@y.io is missing "phone"', { requestPath: '/api/orders/9' }));
+  const a = normalizeEvent(ev('TypeError: order 4821 for jane@x.io is missing "address"'), { now: NOW });
+  const b = normalizeEvent(ev('TypeError: order 77 for bob@y.io is missing "phone"', { requestPath: '/api/orders/9' }), { now: NOW });
   assert.equal(fingerprintOf(a), fingerprintOf(b));
-  const c = normalizeEvent(ev('RangeError: invalid array length'));
+  const c = normalizeEvent(ev('RangeError: invalid array length'), { now: NOW });
   assert.notEqual(fingerprintOf(a), fingerprintOf(c));
   assert.equal(normalizeEvent({ message: '' }), null);
   assert.equal(normalizeEvent(ev('x', { at: 'not a date' })), null);
@@ -57,11 +57,11 @@ test('the vercel log lines: only error entries and server errors become events; 
   assert.equal(parseVercelLine(JSON.stringify({ level: 'info', message: 'hello', timestamp: NOW })), null);
   assert.equal(parseVercelLine('not json'), null);
   const direct = parseVercelLine(JSON.stringify({ level: 'error', message: 'Boom', timestamp: NOW, requestPath: '/api/x', requestId: 'abc' }));
-  assert.equal(normalizeEvent(direct).route, '/api/x');
+  assert.equal(normalizeEvent(direct, { now: NOW }).route, '/api/x');
   const nested = parseVercelLine(JSON.stringify({ type: 'entry', entry: { level: 'fatal', message: 'Worse', timestamp: NOW, path: '/api/y' } }));
-  assert.equal(normalizeEvent(nested).kind, 'Error');
+  assert.equal(normalizeEvent(nested, { now: NOW }).kind, 'Error');
   const http = parseVercelLine(JSON.stringify({ level: 'info', statusCode: 502, requestPath: '/api/z', timestamp: NOW }));
-  assert.match(normalizeEvent(http).message, /HTTP 502 on \/api\/z/);
+  assert.match(normalizeEvent(http, { now: NOW }).message, /HTTP 502 on \/api\/z/);
 });
 
 test('the errors block of the profile: defaults, route patterns, spike numbers, a log command that is no shell', () => {
